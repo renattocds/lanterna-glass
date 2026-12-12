@@ -6,8 +6,21 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
+    "icon": "./icon.png",
+    "splash": {
+      "image": "./icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0E241E"
+    },
+    "plugins": [
+      "expo-camera"
+    ],
     "android": {
       "package": "com.natodev.lanternaglass",
+      "adaptiveIcon": {
+        "foregroundImage": "./icon.png",
+        "backgroundColor": "#0E241E"
+      },
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.FLASHLIGHT"
