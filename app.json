@@ -5,18 +5,13 @@
     "owner": "natocds",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./ícone.png",
     "userInterfaceStyle": "dark",
     "android": {
       "package": "com.natodev.lanternaglass",
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.FLASHLIGHT"
-      ],
-      "adaptiveIcon": {
-        "foregroundImage": "./ícone.png",
-        "backgroundColor": "#0F172A"
-      }
+      ]
     }
   }
 }
