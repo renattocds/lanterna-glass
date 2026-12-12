@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Animated,
+  Easing,
   Modal,
   SafeAreaView,
   StyleSheet,
@@ -16,10 +18,10 @@ import * as Haptics from 'expo-haptics';
 const QUICK_PRESETS = [1, 5, 15, 30];
 const MODAL_PRESETS = [1, 5, 15, 30, 60];
 
-function PowerSymbol({ size = 56, color = '#F2FFF9' }) {
+function PowerSymbol({ size = 54, color = '#F4FBF8' }) {
   const ringSize = size;
-  const strokeWidth = Math.max(4, Math.round(size * 0.095));
-  const stemHeight = Math.round(size * 0.44);
+  const strokeWidth = Math.max(3.5, Math.round(size * 0.085));
+  const stemHeight = Math.round(size * 0.43);
 
   return (
     <View
@@ -55,12 +57,160 @@ function PowerSymbol({ size = 56, color = '#F2FFF9' }) {
   );
 }
 
+function LiquidWaveBackdrop({ visible }) {
+  const waveOneAnim = useRef(new Animated.Value(0)).current;
+  const waveTwoAnim = useRef(new Animated.Value(0)).current;
+  const waveThreeAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!visible) {
+      waveOneAnim.stopAnimation();
+      waveTwoAnim.stopAnimation();
+      waveThreeAnim.stopAnimation();
+      return;
+    }
+
+    const loopOne = Animated.loop(
+      Animated.sequence([
+        Animated.timing(waveOneAnim, {
+          toValue: 1,
+          duration: 3800,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(waveOneAnim, {
+          toValue: 0,
+          duration: 3800,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+
+    const loopTwo = Animated.loop(
+      Animated.sequence([
+        Animated.timing(waveTwoAnim, {
+          toValue: 1,
+          duration: 5000,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(waveTwoAnim, {
+          toValue: 0,
+          duration: 5000,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+
+    const loopThree = Animated.loop(
+      Animated.sequence([
+        Animated.timing(waveThreeAnim, {
+          toValue: 1,
+          duration: 4300,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(waveThreeAnim, {
+          toValue: 0,
+          duration: 4300,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+
+    loopOne.start();
+    loopTwo.start();
+    loopThree.start();
+
+    return () => {
+      loopOne.stop();
+      loopTwo.stop();
+      loopThree.stop();
+    };
+  }, [visible, waveOneAnim, waveTwoAnim, waveThreeAnim]);
+
+  const waveOneStyle = {
+    transform: [
+      {
+        translateX: waveOneAnim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [-32, 32],
+        }),
+      },
+      {
+        translateY: waveOneAnim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [-14, 16],
+        }),
+      },
+      {
+        scale: waveOneAnim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [1, 1.07],
+        }),
+      },
+    ],
+  };
+
+  const waveTwoStyle = {
+    transform: [
+      {
+        translateX: waveTwoAnim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [34, -30],
+        }),
+      },
+      {
+        translateY: waveTwoAnim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [16, -16],
+        }),
+      },
+      {
+        scale: waveTwoAnim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [1.05, 0.98],
+        }),
+      },
+    ],
+  };
+
+  const waveThreeStyle = {
+    transform: [
+      {
+        translateX: waveThreeAnim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [-24, 24],
+        }),
+      },
+      {
+        translateY: waveThreeAnim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [20, -14],
+        }),
+      },
+    ],
+  };
+
+  return (
+    <View pointerEvents="none" style={styles.wavesContainer}>
+      <Animated.View style={[styles.liquidWaveTop, waveOneStyle]} />
+      <Animated.View style={[styles.liquidWaveMiddle, waveTwoStyle]} />
+      <Animated.View style={[styles.liquidWaveBottom, waveThreeStyle]} />
+    </View>
+  );
+}
+
 export default function App() {
   const [permission, requestPermission] = useCameraPermissions();
   const [isOn, setIsOn] = useState(false);
   const [selectedMinutes, setSelectedMinutes] = useState(null);
   const [remainingSeconds, setRemainingSeconds] = useState(null);
   const [modalVisible, setModalVisible] = useState(false);
+  const [creditVisible, setCreditVisible] = useState(false);
   const [draftMinutes, setDraftMinutes] = useState(null);
   const [customMinutesText, setCustomMinutesText] = useState('');
   const intervalRef = useRef(null);
@@ -151,6 +301,11 @@ export default function App() {
     setModalVisible(true);
   };
 
+  const openCreditScreen = async () => {
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setCreditVisible(true);
+  };
+
   const handleConfirmModal = async () => {
     await Haptics.selectionAsync();
     const parsedCustom = parseInt(customMinutesText.trim(), 10);
@@ -191,10 +346,16 @@ export default function App() {
         />
       )}
 
+      <TouchableOpacity
+        activeOpacity={1}
+        onPress={openCreditScreen}
+        style={styles.secretCornerTrigger}
+      />
+
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
           <Text style={styles.title}>LANTERNA</Text>
-          <Text style={styles.subtitle}>
+          <Text style={[styles.subtitle, isOn && styles.subtitleActive]}>
             {isOn ? 'LIGADA AGORA' : 'PRONTA PARA USO'}
           </Text>
         </View>
@@ -211,10 +372,13 @@ export default function App() {
               onPress={handleTogglePower}
               style={styles.powerTouchable}
             >
-              <View style={[styles.powerButton, isOn && styles.powerButtonActive]}>
+              <View
+                style={[styles.powerButton, isOn && styles.powerButtonActive]}
+              >
                 <View style={styles.glassHighlight} />
+                <View style={styles.glassInnerRim} />
                 <View style={styles.powerIconCenter}>
-                  <PowerSymbol size={52} color="#F2FFF9" />
+                  <PowerSymbol size={52} color="#F4FBF8" />
                 </View>
                 <Text style={styles.powerLabel}>
                   {isOn ? 'DESLIGAR' : 'LIGAR'}
@@ -228,24 +392,25 @@ export default function App() {
           <TouchableOpacity
             activeOpacity={0.85}
             onPress={openTimerModal}
-            style={styles.timerCard}
+            style={[styles.timerCard, isOn && styles.glassSurfaceActive]}
           >
+            <View style={styles.glassCardTopLine} />
             <View style={styles.timerLeft}>
               <MaterialCommunityIcons
                 name="timer-outline"
-                size={26}
-                color="#B8D4C8"
+                size={24}
+                color={isOn ? '#F2B8BE' : '#B8D4C8'}
               />
               <View style={styles.timerTextGroup}>
                 <Text style={styles.timerTitle}>TEMPORIZADOR</Text>
                 <Text style={styles.timerValue}>{timerLabel}</Text>
               </View>
+              <View style={[styles.plusBadge, isOn && styles.plusBadgeActive]}>
+                <Text style={[styles.plusBadgeText, isOn && styles.plusBadgeTextActive]}>
+                  +
+                </Text>
+              </View>
             </View>
-            <MaterialCommunityIcons
-              name="chevron-down"
-              size={20}
-              color="#A8C4B8"
-            />
           </TouchableOpacity>
 
           <View style={styles.presetsRow}>
@@ -285,6 +450,30 @@ export default function App() {
       </SafeAreaView>
 
       <Modal
+        visible={creditVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCreditVisible(false)}
+      >
+        <View style={styles.creditBackdrop}>
+          <LiquidWaveBackdrop visible={creditVisible} />
+          <View style={styles.creditGlassCard}>
+            <View style={styles.creditGlassShine} />
+            <Text style={styles.creditRole}>Desenvolvedo &amp; Designer</Text>
+            <Text style={styles.creditName}>NATO</Text>
+          </View>
+
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() => setCreditVisible(false)}
+            style={styles.creditCloseBtn}
+          >
+            <Text style={styles.creditCloseText}>Fechar</Text>
+          </TouchableOpacity>
+        </View>
+      </Modal>
+
+      <Modal
         visible={modalVisible}
         transparent
         animationType="fade"
@@ -292,6 +481,7 @@ export default function App() {
       >
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
+            <View style={styles.glassCardTopLine} />
             <Text style={styles.modalTitle}>Definir Tempo da Lâmpada</Text>
             <Text style={styles.modalSubtitle}>
               Escolha em quanto tempo a lanterna deve desligar sozinha:
@@ -306,13 +496,17 @@ export default function App() {
                 }}
                 style={[
                   styles.modalOption,
-                  draftMinutes === null && !customMinutesText && styles.modalOptionActive,
+                  draftMinutes === null &&
+                    !customMinutesText &&
+                    styles.modalOptionActive,
                 ]}
               >
                 <Text
                   style={[
                     styles.modalOptionText,
-                    draftMinutes === null && !customMinutesText && styles.modalOptionTextActive,
+                    draftMinutes === null &&
+                      !customMinutesText &&
+                      styles.modalOptionTextActive,
                   ]}
                 >
                   Sem{'\n'}limite
@@ -360,7 +554,7 @@ export default function App() {
                   }
                 }}
                 placeholder="Outro tempo (min)"
-                placeholderTextColor="#7F988E"
+                placeholderTextColor="#8AA89C"
                 keyboardType="number-pad"
                 maxLength={4}
                 style={styles.customInput}
@@ -403,6 +597,15 @@ const styles = StyleSheet.create({
     opacity: 0,
     position: 'absolute',
   },
+  secretCornerTrigger: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: 72,
+    height: 72,
+    zIndex: 20,
+    backgroundColor: 'transparent',
+  },
   container: {
     flex: 1,
     justifyContent: 'space-between',
@@ -415,17 +618,20 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   title: {
-    color: '#F4F9F6',
+    color: '#F5FAF7',
     fontSize: 32,
-    fontWeight: '800',
-    letterSpacing: 1.5,
+    fontWeight: '700',
+    letterSpacing: 2.2,
   },
   subtitle: {
-    color: '#B5CEC3',
-    fontSize: 13,
+    color: '#A9C7BA',
+    fontSize: 12,
     fontWeight: '600',
-    letterSpacing: 1.8,
-    marginTop: 6,
+    letterSpacing: 2.2,
+    marginTop: 7,
+  },
+  subtitleActive: {
+    color: '#E8B3B8',
   },
   centerSection: {
     alignItems: 'center',
@@ -435,58 +641,59 @@ const styles = StyleSheet.create({
     width: 224,
     height: 224,
     borderRadius: 112,
-    padding: 14,
-    backgroundColor: 'rgba(130, 205, 175, 0.12)',
-    borderWidth: 1.5,
-    borderColor: 'rgba(165, 230, 202, 0.28)',
-    shadowColor: '#22D68E',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.2,
-    shadowRadius: 24,
-    elevation: 4,
+    padding: 13,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
   },
   outerGlassRingActive: {
-    backgroundColor: 'rgba(225, 95, 110, 0.14)',
-    borderColor: 'rgba(245, 140, 152, 0.35)',
-    shadowColor: '#D95362',
-    shadowOpacity: 0.22,
-    shadowRadius: 24,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    borderColor: 'rgba(255, 195, 202, 0.24)',
   },
   powerTouchable: {
     flex: 1,
-    borderRadius: 98,
+    borderRadius: 99,
     overflow: 'hidden',
   },
   powerButton: {
     flex: 1,
-    borderRadius: 98,
-    backgroundColor: '#189A67',
+    borderRadius: 99,
+    backgroundColor: 'rgba(24, 154, 103, 0.86)',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.22)',
+    borderColor: 'rgba(255, 255, 255, 0.24)',
+    overflow: 'hidden',
   },
   powerButtonActive: {
-    backgroundColor: '#1EB579',
+    backgroundColor: 'rgba(200, 58, 70, 0.88)',
+    borderColor: 'rgba(255, 200, 206, 0.3)',
   },
   glassHighlight: {
     position: 'absolute',
-    top: 8,
-    width: 110,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+    top: -12,
+    width: 148,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+  },
+  glassInnerRim: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 99,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
   },
   powerIconCenter: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 4,
+    marginTop: 6,
   },
   powerLabel: {
-    color: '#F2FFF9',
-    fontSize: 17,
-    fontWeight: '800',
-    letterSpacing: 1.4,
+    color: '#F4FBF8',
+    fontSize: 16,
+    fontWeight: '700',
+    letterSpacing: 1.8,
     marginTop: 10,
   },
   bottomSection: {
@@ -496,32 +703,73 @@ const styles = StyleSheet.create({
   timerCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
     backgroundColor: 'rgba(255, 255, 255, 0.06)',
-    borderColor: 'rgba(255, 255, 255, 0.14)',
+    borderColor: 'rgba(255, 255, 255, 0.16)',
     borderWidth: 1,
     borderRadius: 28,
     paddingHorizontal: 20,
-    paddingVertical: 14,
+    paddingVertical: 15,
+    overflow: 'hidden',
+  },
+  glassSurfaceActive: {
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderColor: 'rgba(255, 195, 202, 0.18)',
+  },
+  glassCardTopLine: {
+    position: 'absolute',
+    top: 0,
+    left: 24,
+    right: 24,
+    height: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
   },
   timerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
+    justifyContent: 'center',
+    gap: 12,
   },
   timerTextGroup: {
     gap: 2,
+    alignItems: 'ce    alignItems: 'center',
   },
   timerTitle: {
-    color: '#EEF6F2',
-    fontSize: 14,
+    color: '#F2F8F5',
+    fontSize: 13,
     fontWeight: '700',
-    letterSpacing: 1,
+    letterSpacing: 1.4,
+    textAlign: 'center',
   },
   timerValue: {
-    color: '#B2C9BF',
+    color: '#B5CEC3',
     fontSize: 13,
     fontWeight: '500',
+    textAlign: 'center',
+  },
+  plusBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  plusBadgeActive: {
+    backgroundColor: 'rgba(255, 180, 188, 0.12)',
+    borderColor: 'rgba(255, 195, 202, 0.3)',
+  },
+  plusBadgeText: {
+    color: '#E6F5EE',
+    fontSize: 18,
+    fontWeight: '600',
+    lineHeight: 20,
+    textAlign: 'center',
+  },
+  plusBadgeTextActive: {
+    color: '#F8CED2',
   },
   presetsRow: {
     flexDirection: 'row',
@@ -532,15 +780,15 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 10,
+    paddingVertical: 11,
     borderRadius: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
+    borderColor: 'rgba(255, 255, 255, 0.14)',
   },
   presetPillActive: {
-    backgroundColor: 'rgba(34, 214, 142, 0.22)',
-    borderColor: 'rgba(85, 238, 176, 0.62)',
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    borderColor: 'rgba(255, 255, 255, 0.36)',
   },
   presetText: {
     color: '#C3D7CE',
@@ -548,7 +796,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   presetTextActive: {
-    color: '#95F7CE',
+    color: '#FFFFFF',
     fontWeight: '700',
   },
   offButton: {
@@ -559,23 +807,114 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderRadius: 26,
     marginTop: 4,
-    backgroundColor: 'rgba(130, 42, 48, 0.2)',
-    borderWidth: 1.2,
-    borderColor: 'rgba(210, 75, 85, 0.4)',
-    shadowColor: '#D94854',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(233, 130, 138, 0.34)',
   },
   offButtonActive: {
-    backgroundColor: 'rgba(165, 45, 55, 0.3)',
-    borderColor: 'rgba(240, 95, 105, 0.62)',
+    backgroundColor: 'rgba(185, 52, 64, 0.24)',
+    borderColor: 'rgba(245, 145, 154, 0.52)',
   },
   offText: {
-    color: '#E9828A',
+    color: '#EDA0A6',
+    fontSize: 13,
+    fontWeight: '700',
+    letterSpacing: 1.8,
+  },
+  creditBackdrop: {
+    flex: 1,
+    backgroundColor: '#071411',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    overflow: 'hidden',
+  },
+  wavesContainer: {
+    ...StyleSheet.absoluteFillObject,
+    overflow: 'hidden',
+  },
+  liquidWaveTop: {
+    position: 'absolute',
+    top: -90,
+    left: -70,
+    width: 390,
+    height: 290,
+    borderRadius: 150,
+    backgroundColor: 'rgba(34, 214, 142, 0.2)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+  },
+  liquidWaveMiddle: {
+    position: 'absolute',
+    top: '34%',
+    right: -95,
+    width: 420,
+    height: 310,
+    borderRadius: 165,
+    backgroundColor: 'rgba(24, 154, 103, 0.22)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  liquidWaveBottom: {
+    position: 'absolute',
+    bottom: -110,
+    left: -60,
+    width: 430,
+    height: 300,
+    borderRadius: 160,
+    backgroundColor: 'rgba(56, 232, 162, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  creditGlassCard: {
+    width: '100%',
+    borderRadius: 32,
+    paddingVertical: 38,
+    paddingHorizontal: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.26)',
+    overflow: 'hidden',
+  },
+  creditGlassShine: {
+    position: 'absolute',
+    top: -28,
+    width: 240,
+    height: 76,
+    borderRadius: 38,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  creditRole: {
+    color: '#E2F3EB',
+    fontSize: 15,
+    fontWeight: '600',
+    letterSpacing: 1,
+    textAlign: 'center',
+  },
+  creditName: {
+    color: '#FFFFFF',
+    fontSize: 34,
+    fontWeight: '800',
+    letterSpacing: 3.2,
+    marginTop: 14,
+    textAlign: 'center',
+  },
+  creditCloseBtn: {
+    marginTop: 24,
+    paddingHorizontal: 26,
+    paddingVertical: 11,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+  },
+  creditCloseText: {
+    color: '#F2FAF6',
     fontSize: 14,
     fontWeight: '700',
-    letterSpacing: 1.5,
+    letterSpacing: 0.9,
   },
   modalBackdrop: {
     flex: 1,
@@ -586,16 +925,17 @@ const styles = StyleSheet.create({
   },
   modalCard: {
     width: '100%',
-    backgroundColor: '#102922',
+    backgroundColor: '#122B24',
     borderRadius: 28,
     padding: 22,
     borderWidth: 1,
-    borderColor: 'rgba(165, 230, 202, 0.22)',
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+    overflow: 'hidden',
   },
   modalTitle: {
-    color: '#F4F9F6',
-    fontSize: 22,
-    fontWeight: '800',
+    color: '#F5FAF7',
+    fontSize: 21,
+    fontWeight: '700',
     textAlign: 'center',
   },
   modalSubtitle: {
@@ -624,8 +964,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
   },
   modalOptionActive: {
-    backgroundColor: '#158A5E',
-    borderColor: '#56E3A8',
+    backgroundColor: 'rgba(24, 154, 103, 0.85)',
+    borderColor: 'rgba(255, 255, 255, 0.34)',
   },
   modalOptionText: {
     color: '#DCEBE4',
@@ -649,16 +989,18 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: 'rgba(255, 255, 255, 0.06)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
+    borderColor: 'rgba(255, 255, 255, 0.18)',
     paddingHorizontal: 14,
-    color: '#F4F9F6',
+    color: '#F5FAF7',
     fontSize: 14,
   },
   confirmBtn: {
     height: 48,
     paddingHorizontal: 22,
     borderRadius: 16,
-    backgroundColor: '#16A36E',
+    backgroundColor: 'rgba(24, 154, 103, 0.9)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.24)',
     alignItems: 'center',
     justifyContent: 'center',
   },
