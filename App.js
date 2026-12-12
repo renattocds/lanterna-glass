@@ -1,153 +1,149 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  SafeAreaView,
   StyleSheet,
   Text,
-  View,
   TouchableOpacity,
-  Modal,
-  TextInput,
-  StatusBar,
-  Alert,
-  Animated,
+  View,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { LinearGradient } from 'expo-linear-gradient';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+
+const PRESET_MINUTES = [1, 5, 15, 30];
+
+function PowerSymbol({ size = 56, color = '#F2FFF9' }) {
+  const ringSize = size;
+  const strokeWidth = Math.max(4, Math.round(size * 0.095));
+  const stemHeight = Math.round(size * 0.44);
+
+  return (
+    <View
+      style={{
+        width: ringSize,
+        height: ringSize,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <View
+        style={{
+          width: ringSize,
+          height: ringSize,
+          borderRadius: ringSize / 2,
+          borderWidth: strokeWidth,
+          borderColor: color,
+          borderTopColor: 'transparent',
+          transform: [{ rotate: '-28deg' }],
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          top: 2,
+          width: strokeWidth,
+          height: stemHeight,
+          borderRadius: strokeWidth / 2,
+          backgroundColor: color,
+        }}
+      />
+    </View>
+  );
+}
 
 export default function App() {
   const [permission, requestPermission] = useCameraPermissions();
   const [isOn, setIsOn] = useState(false);
-
-  // Temporizador
-  const [selectedMinutes, setSelectedMinutes] = useState(0); // 0 = sem limite
-  const [secondsLeft, setSecondsLeft] = useState(0);
-  const [modalVisible, setModalVisible] = useState(false);
-  const [customMinutes, setCustomMinutes] = useState('');
-
-  // Animação de pulso suave no botão
-  const pulseAnim = useRef(new Animated.Value(1)).current;
+  const [selectedMinutes, setSelectedMinutes] = useState(null);
+  const [remainingSeconds, setRemainingSeconds] = useState(null);
+  const [showMenu, setShowMenu] = useState(false);
+  const intervalRef = useRef(null);
 
   useEffect(() => {
-    if (!permission) {
-      requestPermission();
+    if (!isOn || remainingSeconds === null) {
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
+      return;
     }
-  }, [permission]);
 
-  // Efeito de pulso quando ligada
-  useEffect(() => {
-    if (isOn) {
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(pulseAnim, {
-            toValue: 1.04,
-            duration: 1200,
-            useNativeDriver: true,
-          }),
-          Animated.timing(pulseAnim, {
-            toValue: 1,
-            duration: 1200,
-            useNativeDriver: true,
-          }),
-        ])
-      ).start();
-    } else {
-      pulseAnim.setValue(1);
+    if (remainingSeconds <= 0) {
+      setIsOn(false);
+      setRemainingSeconds(null);
+      return;
     }
-  }, [isOn]);
 
-  // Lógica da contagem regressiva
-  useEffect(() => {
-    let interval = null;
-
-    if (isOn && secondsLeft > 0) {
-      interval = setInterval(() => {
-        setSecondsLeft((prev) => {
-          if (prev <= 1) {
-            setIsOn(false);
-            clearInterval(interval);
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    }
+    intervalRef.current = setInterval(() => {
+      setRemainingSeconds((prev) => {
+        if (prev === null || prev <= 1) {
+          setIsOn(false);
+          return null;
+        }
+        return prev - 1;
+      });
+    }, 1000);
 
     return () => {
-      if (interval) clearInterval(interval);
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
     };
-  }, [isOn, secondsLeft]);
+  }, [isOn, remainingSeconds]);
+
+  const ensureCameraPermission = async () => {
+    if (permission?.granted) return true;
+    const res = await requestPermission();
+    return Boolean(res?.granted);
+  };
 
   const handleTurnOn = async () => {
-    if (!permission?.granted) {
-      const res = await requestPermission();
-      if (!res.granted) {
-        Alert.alert(
-          'Permissão necessária',
-          'Ative a permissão de câmera para controlar o flash LED.'
-        );
-        return;
-      }
-    }
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const granted = await ensureCameraPermission();
+    if (!granted) return;
 
-    if (!isOn) {
-      if (selectedMinutes > 0) {
-        setSecondsLeft(selectedMinutes * 60);
-      } else {
-        setSecondsLeft(0);
-      }
-      setIsOn(true);
-    }
-  };
-
-  const handleTurnOff = () => {
-    setIsOn(false);
-    setSecondsLeft(0);
-  };
-
-  const selectPresetTime = (mins) => {
-    setSelectedMinutes(mins);
-    if (isOn) {
-      setSecondsLeft(mins > 0 ? mins * 60 : 0);
-    }
-    setModalVisible(false);
-  };
-
-  const applyCustomTime = () => {
-    const parsed = parseInt(customMinutes, 10);
-    if (!isNaN(parsed) && parsed > 0 && parsed <= 999) {
-      selectPresetTime(parsed);
-      setCustomMinutes('');
+    if (selectedMinutes) {
+      setRemainingSeconds(selectedMinutes * 60);
     } else {
-      Alert.alert('Tempo inválido', 'Digite um valor entre 1 e 999 minutos.');
+      setRemainingSeconds(null);
+    }
+    setIsOn(true);
+  };
+
+  const handleTurnOff = async () => {
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setIsOn(false);
+    setRemainingSeconds(null);
+  };
+
+  const handleSelectPreset = async (minutes) => {
+    await Haptics.selectionAsync();
+    const nextMinutes = selectedMinutes === minutes ? null : minutes;
+    setSelectedMinutes(nextMinutes);
+    if (isOn) {
+      setRemainingSeconds(nextMinutes ? nextMinutes * 60 : null);
     }
   };
 
-  const formatTime = (totalSeconds) => {
-    const mins = Math.floor(totalSeconds / 60);
-    const secs = totalSeconds % 60;
+  const formatCountdown = (seconds) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   };
 
+  const timerLabel =
+    isOn && remainingSeconds !== null
+      ? `Restante: ${formatCountdown(remainingSeconds)}`
+      : selectedMinutes
+        ? `${selectedMinutes} ${selectedMinutes === 1 ? 'minuto' : 'minutos'}`
+        : 'Sem limite de tempo';
+
   return (
-    <LinearGradient
-      colors={['#060B13', '#0D1726', '#101F2E']}
-      style={styles.container}
-    >
-      <StatusBar barStyle="light-content" backgroundColor="#060B13" />
+    <View style={[styles.root, isOn && styles.rootActive]}>
+      <StatusBar style="light" />
 
-      {/* Luz ambiente no fundo para realçar o efeito Liquid Glass */}
-      <View
-        style={[
-          styles.ambientOrbTop,
-          {
-            backgroundColor: isOn
-              ? 'rgba(16, 185, 129, 0.28)'
-              : 'rgba(16, 185, 129, 0.14)',
-          },
-        ]}
-      />
-      <View style={styles.ambientOrbBottom} />
-
-      {/* Câmera invisível apenas para acionar o flash LED do hardware */}
       {permission?.granted && (
         <CameraView
           style={styles.hiddenCamera}
@@ -156,485 +152,285 @@ export default function App() {
         />
       )}
 
-      {/* Cabeçalho */}
-      <View style={styles.header}>
-        <Text style={styles.title}>LANTERNA</Text>
-        <Text style={styles.subtitle}>
-          {isOn ? 'LÂMPADA ATIVA' : 'PRONTA PARA USO'}
-        </Text>
-      </View>
-
-      {/* Botão Gigante Verde: LIGAR */}
-      <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
-        <TouchableOpacity
-          activeOpacity={0.85}
-          onPress={handleTurnOn}
-          style={[styles.mainButtonOuter, isOn && styles.glowGreenActive]}
-        >
-          <LinearGradient
-            colors={['#4ADE80', '#10B981', '#047857']}
-            start={{ x: 0.2, y: 0 }}
-            end={{ x: 0.8, y: 1 }}
-            style={styles.mainButtonInner}
-          >
-            <View style={styles.liquidReflection} />
-            <Text style={styles.powerIcon}>⏻</Text>
-            <Text style={styles.mainButtonText}>
-              {isOn ? 'LIGADA' : 'LIGAR'}
-            </Text>
-          </LinearGradient>
-        </TouchableOpacity>
-      </Animated.View>
-
-      {/* Visor de contagem regressiva quando houver timer ativo */}
-      <View style={styles.countdownBox}>
-        {isOn && secondsLeft > 0 ? (
-          <Text style={styles.countdownText}>
-            Desliga em {formatTime(secondsLeft)}
+      <SafeAreaView style={styles.container}>
+        <View style={styles.header}>
+          <Text style={styles.title}>LANTERNA</Text>
+          <Text style={styles.subtitle}>
+            {isOn ? 'LIGADA AGORA' : 'PRONTA PARA USO'}
           </Text>
-        ) : (
-          <Text style={styles.statusIdleText}>
-            {selectedMinutes > 0
-              ? `Programado para ${selectedMinutes} min`
-              : ' '}
-          </Text>
-        )}
-      </View>
+        </View>
 
-      {/* Seletor de Temporizador Liquid Glass */}
-      <TouchableOpacity
-        activeOpacity={0.8}
-        onPress={() => setModalVisible(true)}
-        style={styles.timerBar}
-      >
-        <LinearGradient
-          colors={['rgba(255, 255, 255, 0.14)', 'rgba(255, 255, 255, 0.05)']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.timerBarGradient}
-        >
-          <Text style={styles.timerIcon}>⏱</Text>
-          <View>
-            <Text style={styles.timerLabel}>TEMPORIZADOR</Text>
-            <Text style={styles.timerValue}>
-              {selectedMinutes === 0
-                ? 'Sem limite de tempo'
-                : `${selectedMinutes} minuto${selectedMinutes > 1 ? 's' : ''}`}
-            </Text>
-          </View>
-          <Text style={styles.timerArrow}>▾</Text>
-        </LinearGradient>
-      </TouchableOpacity>
-
-      {/* Botões rápidos de tempo (1, 5, 15, 30 min) */}
-      <View style={styles.quickChipsRow}>
-        {[1, 5, 15, 30].map((mins) => (
-          <TouchableOpacity
-            key={mins}
-            onPress={() => selectPresetTime(mins)}
+        <View style={styles.centerSection}>
+          <View
             style={[
-              styles.quickChip,
-              selectedMinutes === mins && styles.quickChipActive,
+              styles.outerGlassRing,
+              isOn && styles.outerGlassRingActive,
             ]}
           >
-            <Text
-              style={[
-                styles.quickChipText,
-                selectedMinutes === mins && styles.quickChipTextActive,
-              ]}
-            >
-              {mins} min
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      {/* Botão Vermelho Separado embaixo: DESLIGAR */}
-      <TouchableOpacity
-        activeOpacity={0.8}
-        onPress={handleTurnOff}
-        style={[styles.offButton, isOn && styles.offButtonActive]}
-      >
-        <LinearGradient
-          colors={
-            isOn
-              ? ['rgba(239, 68, 68, 0.45)', 'rgba(185, 28, 28, 0.35)']
-              : ['rgba(239, 68, 68, 0.22)', 'rgba(153, 27, 27, 0.15)']
-          }
-          style={styles.offButtonGradient}
-        >
-          <Text style={styles.offButtonText}>DESLIGAR</Text>
-        </LinearGradient>
-      </TouchableOpacity>
-
-      {/* Modal para escolher qualquer tempo personalizado */}
-      <Modal
-        visible={modalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setModalVisible(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalGlassCard}>
-            <Text style={styles.modalTitle}>Definir Tempo da Lâmpada</Text>
-            <Text style={styles.modalDesc}>
-              Escolha em quanto tempo a lanterna deve desligar sozinha:
-            </Text>
-
-            <View style={styles.presetGrid}>
-              {[
-                { label: 'Sem limite', val: 0 },
-                { label: '1 min', val: 1 },
-                { label: '5 min', val: 5 },
-                { label: '15 min', val: 15 },
-                { label: '30 min', val: 30 },
-                { label: '60 min', val: 60 },
-              ].map((item) => (
-                <TouchableOpacity
-                  key={item.val}
-                  style={[
-                    styles.presetChip,
-                    selectedMinutes === item.val && styles.presetChipActive,
-                  ]}
-                  onPress={() => selectPresetTime(item.val)}
-                >
-                  <Text
-                    style={[
-                      styles.presetChipText,
-                      selectedMinutes === item.val && styles.presetChipTextActive,
-                    ]}
-                  >
-                    {item.label}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            <View style={styles.customRow}>
-              <TextInput
-                style={styles.input}
-                placeholder="Outro tempo (min)"
-                placeholderTextColor="rgba(255,255,255,0.4)"
-                keyboardType="numeric"
-                maxLength={3}
-                value={customMinutes}
-                onChangeText={setCustomMinutes}
-              />
-              <TouchableOpacity
-                style={styles.applyBtn}
-                onPress={applyCustomTime}
-              >
-                <Text style={styles.applyBtnText}>Definir</Text>
-              </TouchableOpacity>
-            </View>
-
             <TouchableOpacity
-              style={styles.closeModalBtn}
-              onPress={() => setModalVisible(false)}
+              activeOpacity={0.88}
+              onPress={handleTurnOn}
+              style={styles.powerTouchable}
             >
-              <Text style={styles.closeModalText}>Cancelar</Text>
+              <View style={[styles.powerButton, isOn && styles.powerButtonActive]}>
+                <View style={styles.glassHighlight} />
+                <View style={styles.powerIconCenter}>
+                  <PowerSymbol size={52} color="#F2FFF9" />
+                </View>
+                <Text style={styles.powerLabel}>LIGAR</Text>
+              </View>
             </TouchableOpacity>
           </View>
         </View>
-      </Modal>
-    </LinearGradient>
+
+        <View style={styles.bottomSection}>
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() => setShowMenu((prev) => !prev)}
+            style={styles.timerCard}
+          >
+            <View style={styles.timerLeft}>
+              <MaterialCommunityIcons
+                name="timer-outline"
+                size={26}
+                color="#B8D4C8"
+              />
+              <View style={styles.timerTextGroup}>
+                <Text style={styles.timerTitle}>TEMPORIZADOR</Text>
+                <Text style={styles.timerValue}>{timerLabel}</Text>
+              </View>
+            </View>
+            <MaterialCommunityIcons
+              name={showMenu ? 'chevron-up' : 'chevron-down'}
+              size={20}
+              color="#A8C4B8"
+            />
+          </TouchableOpacity>
+
+          <View style={styles.presetsRow}>
+            {PRESET_MINUTES.map((minutes) => {
+              const active = selectedMinutes === minutes;
+              return (
+                <TouchableOpacity
+                  key={minutes}
+                  activeOpacity={0.85}
+                  onPress={() => handleSelectPreset(minutes)}
+                  style={[
+                    styles.presetPill,
+                    active && styles.presetPillActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.presetText,
+                      active && styles.presetTextActive,
+                    ]}
+                  >
+                    {minutes} min
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={handleTurnOff}
+            style={[styles.offButton, isOn && styles.offButtonActive]}
+          >
+            <Text style={styles.offText}>DESLIGAR</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  root: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingTop: 64,
-    paddingBottom: 44,
-    paddingHorizontal: 24,
+    backgroundColor: '#0E241E',
+  },
+  rootActive: {
+    backgroundColor: '#133128',
   },
   hiddenCamera: {
     width: 1,
     height: 1,
-    position: 'absolute',
     opacity: 0,
-  },
-  ambientOrbTop: {
     position: 'absolute',
-    top: 80,
-    width: 340,
-    height: 340,
-    borderRadius: 170,
   },
-  ambientOrbBottom: {
-    position: 'absolute',
-    bottom: -60,
-    left: -60,
-    width: 260,
-    height: 260,
-    borderRadius: 130,
-    backgroundColor: 'rgba(16, 185, 129, 0.10)',
+  container: {
+    flex: 1,
+    justifyContent: 'space-between',
+    paddingHorizontal: 24,
+    paddingTop: 28,
+    paddingBottom: 32,
   },
   header: {
     alignItems: 'center',
+    marginTop: 12,
   },
   title: {
+    color: '#F4F9F6',
     fontSize: 32,
     fontWeight: '800',
-    letterSpacing: 3,
-    color: '#F8FAFC',
+    letterSpacing: 1.5,
   },
   subtitle: {
+    color: '#B5CEC3',
     fontSize: 13,
     fontWeight: '600',
-    letterSpacing: 2,
-    color: 'rgba(248, 250, 252, 0.6)',
+    letterSpacing: 1.8,
     marginTop: 6,
   },
-  mainButtonOuter: {
+  centerSection: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  outerGlassRing: {
     width: 224,
     height: 224,
     borderRadius: 112,
-    padding: 10,
-    backgroundColor: 'rgba(52, 211, 153, 0.16)',
+    padding: 14,
+    backgroundColor: 'rgba(130, 205, 175, 0.14)',
     borderWidth: 1.5,
-    borderColor: 'rgba(110, 231, 183, 0.45)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#10B981',
+    borderColor: 'rgba(165, 230, 202, 0.32)',
+    shadowColor: '#22D68E',
     shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.65,
+    shadowOpacity: 0.35,
     shadowRadius: 28,
-    elevation: 18,
-  },
-  glowGreenActive: {
-    shadowOpacity: 0.95,
-    shadowRadius: 38,
-    borderColor: '#A7F3D0',
-  },
-  mainButtonInner: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 102,
-    justifyContent: 'center',
-    alignItems: 'center',
-    overflow: 'hidden',
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.5)',
-  },
-  liquidReflection: {
-    position: 'absolute',
-    top: 12,
-    width: 135,
-    height: 56,
-    borderRadius: 40,
-    backgroundColor: 'rgba(255, 255, 255, 0.28)',
-  },
-  powerIcon: {
-    fontSize: 58,
-    color: '#FFFFFF',
-    fontWeight: '300',
-    marginBottom: 4,
-  },
-  mainButtonText: {
-    fontSize: 22,
-    fontWeight: '800',
-    letterSpacing: 2,
-    color: '#FFFFFF',
-  },
-  countdownBox: {
-    height: 24,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  countdownText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#6EE7B7',
-    letterSpacing: 1,
-  },
-  statusIdleText: {
-    fontSize: 13,
-    color: 'rgba(255, 255, 255, 0.55)',
-  },
-  timerBar: {
-    width: '100%',
-    borderRadius: 32,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.22)',
-  },
-  timerBarGradient: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 16,
-    paddingHorizontal: 22,
-  },
-  timerIcon: {
-    fontSize: 24,
-    marginRight: 14,
-  },
-  timerLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 1.5,
-    color: '#FFFFFF',
-  },
-  timerValue: {
-    fontSize: 14,
-    color: 'rgba(255, 255, 255, 0.65)',
-    marginTop: 2,
-  },
-  timerArrow: {
-    fontSize: 18,
-    color: 'rgba(255, 255, 255, 0.75)',
-    marginLeft: 'auto',
-  },
-  quickChipsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    width: '100%',
-    gap: 8,
-  },
-  quickChip: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.18)',
-    alignItems: 'center',
-  },
-  quickChipActive: {
-    backgroundColor: 'rgba(16, 185, 129, 0.25)',
-    borderColor: '#34D399',
-  },
-  quickChipText: {
-    color: 'rgba(255, 255, 255, 0.8)',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  quickChipTextActive: {
-    color: '#6EE7B7',
-    fontWeight: '800',
-  },
-  offButton: {
-    width: '56%',
-    borderRadius: 28,
-    overflow: 'hidden',
-    borderWidth: 1.5,
-    borderColor: 'rgba(239, 68, 68, 0.55)',
-    marginTop: 8,
-  },
-  offButtonActive: {
-    borderColor: '#F87171',
-    shadowColor: '#EF4444',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.7,
-    shadowRadius: 18,
     elevation: 10,
   },
-  offButtonGradient: {
-    paddingVertical: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
+  outerGlassRingActive: {
+    backgroundColor: 'rgba(52, 224, 152, 0.22)',
+    borderColor: 'rgba(130, 245, 195, 0.58)',
+    shadowOpacity: 0.6,
+    shadowRadius: 36,
   },
-  offButtonText: {
-    color: '#FCA5A5',
-    fontSize: 16,
-    fontWeight: '800',
-    letterSpacing: 1.5,
-  },
-  modalOverlay: {
+  powerTouchable: {
     flex: 1,
-    backgroundColor: 'rgba(3, 7, 18, 0.82)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
+    borderRadius: 98,
+    overflow: 'hidden',
   },
-  modalGlassCard: {
+  powerButton: {
+    flex: 1,
+    borderRadius: 98,
+    backgroundColor: '#189A67',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.25)',
+  },
+  powerButtonActive: {
+    backgroundColor: '#1EB579',
+  },
+  glassHighlight: {
+    position: 'absolute',
+    top: 8,
+    width: 110,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+  },
+  powerIconCenter: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 4,
+  },
+  powerLabel: {
+    color: '#F2FFF9',
+    fontSize: 17,
+    fontWeight: '800',
+    letterSpacing: 1.4,
+    marginTop: 10,
+  },
+  bottomSection: {
     width: '100%',
-    borderRadius: 30,
-    padding: 24,
-    backgroundColor: 'rgba(15, 23, 42, 0.92)',
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.22)',
+    gap: 14,
   },
-  modalTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    textAlign: 'center',
-  },
-  modalDesc: {
-    fontSize: 13,
-    color: 'rgba(255, 255, 255, 0.65)',
-    textAlign: 'center',
-    marginTop: 6,
-    marginBottom: 20,
-  },
-  presetGrid: {
+  timerCard: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10,
-  },
-  presetChip: {
-    width: '30%',
-    paddingVertical: 12,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    borderWidth: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.07)',
     borderColor: 'rgba(255, 255, 255, 0.15)',
-    alignItems: 'center',
-  },
-  presetChipActive: {
-    backgroundColor: 'rgba(16, 185, 129, 0.25)',
-    borderColor: '#34D399',
-  },
-  presetChipText: {
-    color: '#E2E8F0',
-    fontWeight: '600',
-    fontSize: 13,
-  },
-  presetChipTextActive: {
-    color: '#6EE7B7',
-    fontWeight: '800',
-  },
-  customRow: {
-    flexDirection: 'row',
-    marginTop: 18,
-    gap: 10,
-  },
-  input: {
-    flex: 1,
-    height: 48,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    backgroundColor: 'rgba(30, 41, 59, 0.8)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
-    color: '#FFFFFF',
-    fontSize: 15,
-  },
-  applyBtn: {
-    height: 48,
+    borderRadius: 28,
     paddingHorizontal: 20,
-    borderRadius: 14,
-    backgroundColor: '#10B981',
-    justifyContent: 'center',
+    paddingVertical: 14,
+  },
+  timerLeft: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 14,
   },
-  applyBtnText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-    fontSize: 15,
+  timerTextGroup: {
+    gap: 2,
   },
-  closeModalBtn: {
-    marginTop: 18,
-    paddingVertical: 10,
-    alignItems: 'center',
-  },
-  closeModalText: {
-    color: 'rgba(255, 255, 255, 0.5)',
+  timerTitle: {
+    color: '#EEF6F2',
     fontSize: 14,
+    fontWeight: '700',
+    letterSpacing: 1,
+  },
+  timerValue: {
+    color: '#B2C9BF',
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  presetsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  presetPill: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.13)',
+  },
+  presetPillActive: {
+    backgroundColor: 'rgba(34, 214, 142, 0.24)',
+    borderColor: 'rgba(85, 238, 176, 0.68)',
+  },
+  presetText: {
+    color: '#C3D7CE',
+    fontSize: 13,
     fontWeight: '600',
+  },
+  presetTextActive: {
+    color: '#95F7CE',
+    fontWeight: '700',
+  },
+  offButton: {
+    alignSelf: 'center',
+    width: 170,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+    borderRadius: 26,
+    marginTop: 4,
+    backgroundColor: 'rgba(130, 42, 48, 0.24)',
+    borderWidth: 1.2,
+    borderColor: 'rgba(210, 75, 85, 0.45)',
+    shadowColor: '#D94854',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.25,
+    shadowRadius: 16,
+  },
+  offButtonActive: {
+    backgroundColor: 'rgba(165, 45, 55, 0.36)',
+    borderColor: 'rgba(240, 95, 105, 0.68)',
+  },
+  offText: {
+    color: '#E9828A',
+    fontSize: 14,
+    fontWeight: '700',
+    letterSpacing: 1.5,
   },
 });
