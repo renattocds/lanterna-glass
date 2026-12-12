@@ -583,7 +583,7 @@ export default function App() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = StyleSheet.create({  
   root: {
     flex: 1,
     backgroundColor: '#0E241E',
@@ -732,7 +732,7 @@ const styles = StyleSheet.create({
   },
   timerTextGroup: {
     gap: 2,
-    alignItems: 'ce    alignItems: 'center',
+    alignItems: 'center',
   },
   timerTitle: {
     color: '#F2F8F5',
@@ -1020,3 +1020,4 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 });
+
