@@ -5,12 +5,17 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
+    "icon": "./icon.png",
     "android": {
       "package": "com.natodev.lanternaglass",
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.FLASHLIGHT"
-      ]
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./icon.png",
+        "backgroundColor": "#080E1A"
+      }
     },
     "plugins": [
       [
