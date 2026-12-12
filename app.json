@@ -9,6 +9,10 @@
     "userInterfaceStyle": "dark",
     "android": {
       "package": "com.natodev.lanternaglass",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.FLASHLIGHT"
+      ],
       "adaptiveIcon": {
         "foregroundImage": "./ícone.png",
         "backgroundColor": "#0F172A"
